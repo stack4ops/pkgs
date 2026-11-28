@@ -43,10 +43,36 @@ let
 
             deleteUntagged = true;
 
+            # argunix pushes three public tags per build -- the branch name,
+            # `latest` on the default branch, and the immutable `sha-<short>`
+            # -- and, for a multi-arch image, one intermediate tag per slice
+            # (`sha-<short>-<arch>`) that it addresses the per-platform
+            # manifests by while assembling the index.
+            #
+            # keepTags is an ALLOWLIST: a tag matching none of these patterns
+            # is a deletion candidate. Two consequences, both deliberate.
+            #
+            # Branch tags are NOT kept. On the default branch that loses
+            # nothing, because `latest` points at the same manifest; on a
+            # feature branch the build stays reachable by its sha tag. On a
+            # host where disk is the binding constraint that is the intent.
+            #
+            # The per-arch slice tags ARE kept, via the optional suffix group
+            # below. Without it they would be dropped on the first retention
+            # run, leaving each per-platform manifest reachable only through
+            # the index -- and whether `deleteUntagged` then treats a child of
+            # an index as tagged is a property of the registry, not of this
+            # config. Keeping the tag avoids depending on the answer.
+            #
+            # It does not avoid it forever: a slice tag is never pulled
+            # directly, so it ages out of `pulledWithin` while the index it
+            # belongs to may still be in use. Worth one deliberate test before
+            # multi-arch images are load-bearing -- push an index, expire the
+            # slice tags, then check that both platforms still resolve.
             keepTags = [
               { patterns = [ "^latest$" ]; }
               {
-                patterns = [ "^sha-[0-9a-f]+$" ];
+                patterns = [ "^sha-[0-9a-f]+(-[a-z0-9]+)?$" ];
                 pulledWithin = "720h"; # 30 days
               }
             ];

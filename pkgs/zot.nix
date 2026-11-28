@@ -6,10 +6,10 @@
   fetchFromGitHub,
 }:
 
-# zot 2.1.22 verlangt Go >= 1.27, der Default dieses nixpkgs-Zweigs ist 1.26.
-# Ein Release-Branch bewegt seinen Default-Go nicht mehr, also wird die
-# Toolchain hier explizit benannt statt auf nixpkgs zu warten. Beim naechsten
-# Sprung der zot-Anforderung wandert diese Zeile mit.
+# zot requires Go >= 1.27 (since 2.1.22) and this nixpkgs branch defaults to
+# 1.26. A release branch does not move its default Go any more, so the
+# toolchain is named explicitly here rather than waiting for nixpkgs. This line
+# moves with the next bump of zot's requirement.
 buildGo127Module rec {
   pname = "zot";
 

@@ -17,9 +17,10 @@ repository.
 
 | Path | What |
 |---|---|
-| `pkgs/zot.nix` | the zot binary (`buildGoModule`, minimal build, no extensions) |
+| `pkgs/zot.nix` | the zot binary (`buildGo127Module`, minimal build, no extensions) |
 | `modules/zot.nix` | `services.zot` -- DynamicUser, systemd hardening, htpasswd via `LoadCredential` |
 | `overlay.nix` | exposes `pkgs.zot` |
+| `renovate.json` | the version bump, including the `nix-update` hash fixup -- see [Updating zot](#updating-zot) |
 | `tests/module-config.nix` | assertions on the generated config and unit |
 | `tests/zot-referrers.nix` | behavioural test of the module, in a systemd-nspawn container |
 
@@ -29,17 +30,32 @@ repository.
 overlays.default                 # pkgs.zot
 nixosModules.zot                 # services.zot
 nixosModules.default             # = nixosModules.zot
-packages.<system>.zot            # the binary
-packages.<system>.default        # = zot
-apps.<system>.default            # run the registry
-devShells.<system>.default       # zot, htpasswd, nix-update, go
-checks.<system>.zot-module-config
+packages.x86_64-linux.zot          # the binary
+packages.x86_64-linux.default      # = zot
+packages.x86_64-linux.zot-aarch64  # the same binary, cross-compiled
+apps.x86_64-linux.default          # run the registry
+devShells.x86_64-linux.default     # zot, htpasswd, nix-update, go
+checks.x86_64-linux.zot-module-config
 checks.x86_64-linux.zot-referrers
 ```
 
-Note the asymmetry on the last line. `systems` covers `x86_64-linux` and
-`aarch64-linux`, the latter built under binfmt emulation, but `zot-referrers`
-is exposed for x86_64 only. See [Tests](#tests) for why.
+**One system, on purpose.** `systems` is `[ "x86_64-linux" ]`. aarch64 used to
+be in that list, served by binfmt emulation, and it cost an hour per build:
+`go test` compiles a test binary before running it, and compiling under
+qemu-user is where the time goes.
+
+zot is pure Go, so the right tool is cross-compilation, and that is what
+`zot-aarch64` is -- `pkgsCross.aarch64-multiplatform.zot`, an **x86_64-linux
+derivation producing an aarch64 binary**, built at native speed on this one
+system. It also settles the test question by itself: nixpkgs runs no check
+phase for a cross build, because the resulting test binary cannot execute on
+the build machine.
+
+That attribute is not what [stack4ops/images](https://github.com/stack4ops/images)
+consumes -- it applies `overlays.default` to its own nixpkgs and reaches for
+`pkgsCross` there. It exists as the canary, so a zot release that pulls in cgo
+and breaks the cross path fails here, in the repository that owns the package,
+rather than one step downstream in the image build.
 
 ## Use it
 
@@ -169,10 +185,9 @@ would never expand, `deleteReferrers = false`, anonymous pull, `DynamicUser`,
 `StateDirectory`, `ProtectSystem`, and that both of the module's own assertions
 fire when they should.
 
-It is a plain derivation, so it runs anywhere, emulated architectures
-included, and it is where the hardening directives are asserted -- a container
-applies some of them differently, so the generated unit is the honest place to
-check them.
+It is a plain derivation, so it needs no builder capabilities at all, and it is
+where the hardening directives are asserted -- a container applies some of them
+differently, so the generated unit is the honest place to check them.
 
 ```sh
 nix build .#checks.x86_64-linux.zot-module-config
@@ -211,14 +226,19 @@ seconds, boot included.
 
 Two things to know about it:
 
-**x86_64 only, and the merge gate depends on that.** The derivation requires
-the `nixos-test` feature, and argunix counts that feature only on a builder
-whose *native* system matches -- a builder serving aarch64 through binfmt
-cannot run an aarch64 container test meaningfully, so it is refused rather
-than scheduled. Exposed for aarch64 with no native aarch64 builder enrolled,
-the job lands in `SkippedNoBuilder`, which counts as interrupted, which turns
-`argunix: evaluation` to Error. Permanently red, on the one status that gates
-merges. Widen it the day a native aarch64 builder with `uid-range` exists.
+**It must stay x86_64 only, and the merge gate is why.** The derivation
+requires the `nixos-test` feature, and argunix counts that feature only on a
+builder whose *native* system matches -- a builder serving aarch64 through
+binfmt cannot run an aarch64 container test meaningfully, so it is refused
+rather than scheduled. Were this check exposed for aarch64 with no native
+aarch64 builder enrolled, the job would land in `SkippedNoBuilder`, which
+counts as interrupted, which turns `argunix: evaluation` to Error. Permanently
+red, on the one status that gates merges.
+
+Cross-compilation does not help here and is the one place it cannot: a
+behavioural test has to *execute*, not just compile. So this is the single
+attribute that still waits on real aarch64 hardware. Widen it the day a native
+aarch64 builder advertising `uid-range` exists, and not before.
 
 **What a container cannot do**, recorded so a future assertion is not written
 against it: no custom kernel, no setuid (the Nix sandbox forbids it, so
