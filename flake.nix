@@ -119,6 +119,17 @@
           # This attribute is the canary: it fails here, in the repository that
           # owns the package, instead of one step downstream.
           zot-aarch64 = pkgs.pkgsCross.aarch64-multiplatform.zot;
+
+          # The SBOM of the binary above, in DevGuard's supplementary-SBOM
+          # convention: $out/sboms/zot.json, root component named after the
+          # binary's path in the image. An image lists it next to zot; see
+          # pkgs/zot-sbom.nix for why it is a derivation of its own.
+          zot-sbom = pkgs.zot-sbom;
+
+          # The aarch64 counterpart, built from the cross binary. Like
+          # zot-aarch64 a canary, not what the images repository consumes --
+          # it reaches for pkgsCross.aarch64-multiplatform.zot-sbom itself.
+          zot-sbom-aarch64 = pkgs.pkgsCross.aarch64-multiplatform.zot-sbom;
         };
 
         apps.default = {
@@ -187,6 +198,12 @@
           # which is the point of the split: a module regression and an image
           # regression are separately red.
           zot-referrers = pkgs.testers.runNixOSTest ./tests/zot-referrers.nix;
+
+          # The SBOM against the binary: every linked module listed, stdlib
+          # under the name vulnerability databases use, the root component
+          # still naming the binary's path, no per-run values. `go version -m`
+          # is the reference. Reads the binary, executes nothing.
+          zot-sbom = pkgs.callPackage ./tests/zot-sbom.nix { };
         };
       }
     );

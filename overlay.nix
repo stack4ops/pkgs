@@ -11,4 +11,11 @@ final: prev: {
   # NixOS module's `package` option defaults to (`pkgs.zot`) and what the
   # images repository builds its image from.
   zot = final.callPackage ./pkgs/zot.nix { };
+
+  # The SBOM of what is linked into that binary, as its own derivation (see
+  # pkgs/zot-sbom.nix). Defined here rather than only exported from the flake
+  # so that it follows the overlay into `pkgsCross`: the images repository
+  # takes `pkgsCross.aarch64-multiplatform.zot-sbom` next to the aarch64 zot,
+  # and gets the SBOM of exactly that binary.
+  zot-sbom = final.callPackage ./pkgs/zot-sbom.nix { };
 }
