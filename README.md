@@ -26,11 +26,16 @@ repository.
 | `tests/module-config.nix` | assertions on the generated config and unit |
 | `tests/zot-referrers.nix` | behavioural test of the module, in a systemd-nspawn container |
 | `tests/zot-sbom.nix` | the SBOM checked against `go version -m` of the binary |
+| `pkgs/go-vex.nix` | OpenVEX of the known vulnerabilities a Go package's code reaches (govulncheck) -- see [VEX](#vex) |
+| `pkgs/vex-normalize.jq` | puts identities, the database date and SBOM-style purls into govulncheck's OpenVEX |
+| `pkgs/govulndb.nix`, `pkgs/govulndb.json` | the pinned snapshot of the Go vulnerability database |
+| `scripts/update-govulndb` | moves that pin to the newest snapshot |
+| `tests/go-vex.nix` | a VEX checked against the binary and the snapshot |
 
 ## Outputs
 
 ```
-overlays.default                 # pkgs.zot, pkgs.zot-sbom
+overlays.default                 # pkgs.zot, pkgs.zot-sbom, pkgs.zot-vex, pkgs.govulndb
 nixosModules.zot                 # services.zot
 nixosModules.default             # = nixosModules.zot
 packages.x86_64-linux.zot          # the binary
@@ -38,11 +43,15 @@ packages.x86_64-linux.default      # = zot
 packages.x86_64-linux.zot-aarch64  # the same binary, cross-compiled
 packages.x86_64-linux.zot-sbom     # SBOM of zot: $out/sboms/zot.json
 packages.x86_64-linux.zot-sbom-aarch64  # SBOM of zot-aarch64
+packages.x86_64-linux.zot-vex      # OpenVEX of zot: $out/vex/zot.openvex.json
+packages.x86_64-linux.zot-vex-aarch64   # OpenVEX of zot-aarch64
+packages.x86_64-linux.govulndb     # the pinned vulnerability database snapshot
 apps.x86_64-linux.default          # run the registry
-devShells.x86_64-linux.default     # zot, htpasswd, nix-update, go
+devShells.x86_64-linux.default     # zot, htpasswd, nix-update, go, govulncheck
 checks.x86_64-linux.zot-module-config
 checks.x86_64-linux.zot-referrers
 checks.x86_64-linux.zot-sbom
+checks.x86_64-linux.zot-vex
 ```
 
 **One system, on purpose.** `systems` is `[ "x86_64-linux" ]`. aarch64 used to
@@ -217,6 +226,58 @@ copyToRoot = buildEnv {
 
 `checks.<system>.zot-sbom` compares it with `go version -m` of the binary on
 every evaluation.
+
+## VEX
+
+`zot-vex` says, for every known vulnerability in a module linked into zot,
+whether zot's code can reach it: an OpenVEX document at
+`$out/vex/zot.openvex.json`, produced by `govulncheck` in source mode.
+
+- `affected` -- the vulnerable function is reachable from zot's code;
+- `not_affected` with `vulnerable_code_not_in_execute_path` -- the vulnerable
+  package is imported, the vulnerable function is never called;
+- `not_affected` with `vulnerable_code_not_present` -- the module is required,
+  the vulnerable package is not even imported.
+
+Source mode because zot is linked with `-s -w`: without a symbol table,
+govulncheck's binary mode can only report every vulnerability of every linked
+module, which is the SBOM again. What is analysed is read from the binary's
+own build info -- package path, `GOOS`/`GOARCH`, cgo, build tags -- and the
+sources are zot's vendored modules, so the analysis runs offline in the
+sandbox on exactly the code that was built.
+
+**Dated by the database, not by the build.** A VEX is only true as of the
+vulnerability database it was checked against, so that database is an input:
+`govulndb`, a snapshot pinned in `pkgs/govulndb.json`. The document's
+`timestamp` is the snapshot's own `modified`. Same source, same snapshot, same
+bytes -- `nix build .#zot-vex --rebuild` checks it.
+
+**Freshness is a pin bump.** vuln.go.dev publishes the database as one zip
+under a URL whose content changes daily, which no fixed-output fetch can pin.
+The snapshot repository `stack4ops/govulndb` commits each new state of it, and
+
+```sh
+scripts/update-govulndb
+```
+
+moves the pin to the newest commit. Run it on a schedule -- daily keeps a
+consumer that requires a VEX younger than a few days satisfied. Only the
+`*-vex` derivations rebuild; zot, its SBOM and every image digest stay as they
+are.
+
+**Not part of the image.** Unlike `zot-sbom` it is not listed in `copyToRoot`:
+it changes with every snapshot, and an image carrying it would change digest
+daily without any change in what it runs. It belongs next to the image as an
+attestation of the image's digest, re-attested when the document changes.
+
+`pkgs/go-vex.nix` is generic: `callPackage ./pkgs/go-vex.nix { package = <a Go
+package>; }` gives the same for any package built with `buildGoModule`.
+
+`checks.<system>.zot-vex` (`tests/go-vex.nix`) checks the document against the
+binary and the snapshot: govulncheck's placeholders replaced, purls in the
+SBOM's spelling (`pkg:golang/golang.org/x/net@v0.61.0`,
+`pkg:golang/stdlib@1.27.4`), dated by the snapshot, and every statement about
+a module linked into zot at the version linked in.
 
 ## Tests
 

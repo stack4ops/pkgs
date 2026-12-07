@@ -130,6 +130,19 @@
           # zot-aarch64 a canary, not what the images repository consumes --
           # it reaches for pkgsCross.aarch64-multiplatform.zot-sbom itself.
           zot-sbom-aarch64 = pkgs.pkgsCross.aarch64-multiplatform.zot-sbom;
+
+          # Reachability of known vulnerabilities in zot, as OpenVEX, checked
+          # against the snapshot pinned in pkgs/govulndb.json -- see
+          # pkgs/go-vex.nix. Exported so CI builds it and a bump of the pin
+          # shows up as a rebuild here; consumers take it from the overlay.
+          zot-vex = pkgs.zot-vex;
+
+          # Canary for the cross path, as for zot-sbom-aarch64: the same
+          # analysis for GOARCH=arm64, whose build constraints select other
+          # files and so can reach other code.
+          zot-vex-aarch64 = pkgs.pkgsCross.aarch64-multiplatform.zot-vex;
+
+          govulndb = pkgs.govulndb;
         };
 
         apps.default = {
@@ -152,6 +165,9 @@
             # For reading the module graph when a bump moves vendorHash
             # unexpectedly, which is the one case worth looking at.
             pkgs.go
+            # Running the same analysis as zot-vex against the live database
+            # while looking into a finding: govulncheck -mode source ./cmd/zot
+            pkgs.govulncheck
           ];
         };
 
@@ -204,6 +220,12 @@
           # still naming the binary's path, no per-run values. `go version -m`
           # is the reference. Reads the binary, executes nothing.
           zot-sbom = pkgs.callPackage ./tests/zot-sbom.nix { };
+
+          # The VEX against the binary and the snapshot: placeholders
+          # replaced, purls in the SBOM's spelling, dated by the database,
+          # and every statement about a module linked into zot at the version
+          # linked in. Reads, executes nothing.
+          zot-vex = pkgs.callPackage ./tests/go-vex.nix { vex = pkgs.zot-vex; };
         };
       }
     );

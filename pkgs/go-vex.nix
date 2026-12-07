@@ -1,0 +1,121 @@
+# An OpenVEX document for a Go package: which known vulnerabilities in the
+# modules linked into its binary are reachable from its code, according to
+# govulncheck's call-graph analysis, against one pinned snapshot of the Go
+# vulnerability database.
+#
+#   $out/vex/<name>.openvex.json
+#
+# Generic over the package -- `callPackage ./go-vex.nix { package = zot; }` --
+# because nothing in it is zot-specific: what to analyse is read from the
+# finished binary.
+#
+# WHY SOURCE MODE: the binaries here are linked with `-s -w`, which drops the
+# symbol table. Without symbols govulncheck's binary mode reports a
+# vulnerability for every module the binary depends on, which is the SBOM again
+# rather than an analysis. Source mode type-checks the package and walks its
+# call graph, and only that tells "linked" from "called".
+#
+# WHAT IS ANALYSED IS WHAT WAS BUILT. The package path, the target platform,
+# cgo and the build tags all come from the binary's own build info
+# (`go version -m`, which reads and never executes), not from attributes of the
+# derivation that could drift from it. The module sources are the package's
+# vendored modules (`goModules`), the same tree its build compiled -- so the
+# analysis runs offline, in the sandbox, on exactly the code in the binary.
+#
+# WHY A PINNED DATABASE: a VEX is only true as of the database it was checked
+# against. Taking that database as an input -- govulndb, a snapshot pinned in
+# pkgs/govulndb.json -- makes this a pure function of source, modules and
+# snapshot: reproducible, cacheable, and dated by the snapshot rather than by
+# the clock. Freshness is a separate concern, handled by bumping the pin; this
+# derivation then rebuilds and nothing else does, since the document is not
+# part of the package or of any image's layers.
+#
+# WHAT THE NORMALISER CHANGES (pkgs/vex-normalize.jq): govulncheck's
+# placeholders ("Unknown Author", "Unknown Product") become real identities;
+# the timestamp becomes the snapshot's `modified` instead of the wall clock;
+# purls are written the way the SBOM writes them, so a consumer can match a
+# statement to a component; and the @id is recomputed over the result.
+{
+  lib,
+  runCommand,
+  buildPackages,
+  govulndb,
+  package,
+  name ? package.pname,
+  author ? "stack4ops/pkgs",
+}:
+
+let
+  binary = lib.getExe package;
+
+  # The toolchain the package was built with. govulncheck runs it to list
+  # packages, and it must be new enough for the module's `go` directive.
+  inherit (package) go;
+
+  # govulncheck type-checks with the go/types it was compiled with, which
+  # rejects language features newer than itself. Building it with the
+  # package's own toolchain keeps the two from drifting apart when the
+  # package moves to a newer Go than nixpkgs' default.
+  govulncheck = buildPackages.govulncheck.override {
+    buildGoModule = buildPackages.buildGoModule.override { inherit go; };
+  };
+in
+runCommand "${name}-vex-${package.version}"
+  {
+    nativeBuildInputs = [
+      govulncheck
+      go
+      buildPackages.jq
+    ];
+
+    passthru = {
+      inherit binary govulndb;
+      document = "vex/${name}.openvex.json";
+    };
+
+    meta = {
+      description = "OpenVEX of the known vulnerabilities reachable from ${name} ${package.version}";
+      inherit (package.meta) platforms;
+    };
+  }
+  ''
+    export HOME="$TMPDIR" GOTOOLCHAIN=local GOPROXY=off GOWORK=off GOFLAGS=-mod=vendor
+
+    info=$(go version -m ${lib.escapeShellArg binary})
+    # One value of a `build KEY=VALUE` line of the build info.
+    setting() {
+      printf '%s\n' "$info" | awk -v k="$1" '
+        $1 == "build" { i = index($2, "="); if (substr($2, 1, i - 1) == k) print substr($2, i + 1) }'
+    }
+    pkg=$(printf '%s\n' "$info" | awk '$1 == "path" { print $2 }')
+    mod=$(printf '%s\n' "$info" | awk '$1 == "mod" { print $2 }')
+    [ -n "$pkg" ] && [ -n "$mod" ] || { echo "no Go build info in ${binary}" >&2; exit 1; }
+
+    export GOOS=$(setting GOOS) GOARCH=$(setting GOARCH) CGO_ENABLED=$(setting CGO_ENABLED)
+    tags=$(setting -tags)
+
+    cp -r --no-preserve=mode ${package.src} src
+    rm -rf src/vendor
+    cp -r --no-preserve=mode ${package.goModules} src/vendor
+    cd src
+
+    # Exits 0 with -format openvex whatever it finds; a non-zero exit is a
+    # failed analysis and must fail the build.
+    govulncheck -db "file://${govulndb}/db" -format openvex \
+      ''${tags:+-tags "$tags"} "$pkg" > "$TMPDIR/raw.json"
+
+    modified=$(jq -er .modified ${govulndb}/db/index/db.json)
+    jq -S \
+      --arg author ${lib.escapeShellArg author} \
+      --arg timestamp "$modified" \
+      --arg product "pkg:golang/$mod@v${package.version}" \
+      -f ${./vex-normalize.jq} "$TMPDIR/raw.json" > "$TMPDIR/body.json"
+
+    # Content-derived @id, over everything but the id itself -- the same idea
+    # as govulncheck's own, recomputed because the normaliser changed the
+    # content it hashed.
+    id=$(sha256sum "$TMPDIR/body.json" | cut -d' ' -f1)
+    mkdir -p "$out/vex"
+    jq -S --arg id "urn:sha256:$id" '. + {"@id": $id}' "$TMPDIR/body.json" \
+      > "$out/vex/${name}.openvex.json"
+  ''

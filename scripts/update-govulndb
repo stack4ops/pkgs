@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Pin pkgs/govulndb.json to the newest snapshot of the Go vulnerability
+# database. Needs nix (with flakes) and jq; run from anywhere.
+#
+#   scripts/update-govulndb
+#
+# Prints the old and new `modified` and leaves the file untouched when the
+# snapshot has not moved, so it is safe to run from a scheduled job that only
+# opens a pull request on a diff.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+pin=pkgs/govulndb.json
+owner=$(jq -r .owner "$pin")
+repo=$(jq -r .repo "$pin")
+
+json=$(nix flake prefetch --json "github:$owner/$repo")
+rev=$(jq -er .locked.rev <<<"$json")
+hash=$(jq -er '.hash // .narHash' <<<"$json")
+store=$(jq -er .storePath <<<"$json")
+modified=$(jq -er .modified "$store/db/index/db.json")
+
+old=$(jq -r .modified "$pin")
+if [ "$(jq -r .rev "$pin")" = "$rev" ]; then
+  echo "govulndb unchanged: $rev ($modified)"
+  exit 0
+fi
+
+jq -n --arg owner "$owner" --arg repo "$repo" --arg rev "$rev" \
+  --arg hash "$hash" --arg modified "$modified" \
+  '{owner: $owner, repo: $repo, rev: $rev, hash: $hash, modified: $modified}' > "$pin"
+echo "govulndb: $old -> $modified ($rev)"
