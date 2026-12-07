@@ -67,9 +67,24 @@ let
   # rejects language features newer than itself. Building it with that same
   # Go keeps the two from drifting apart when the package moves to a newer Go
   # than nixpkgs' default.
-  govulncheck = pkgsBuildBuild.govulncheck.override {
-    buildGoModule = pkgsBuildBuild.buildGoModule.override { inherit go; };
-  };
+  #
+  # nixpkgs builds govulncheck with `buildGoLatestModule`; older revisions
+  # took `buildGoModule`. Whichever argument the package declares is the one
+  # overridden, so a nixpkgs bump that renames it does not break evaluation.
+  govulncheck =
+    let
+      pkg = pkgsBuildBuild.govulncheck;
+      builder = pkgsBuildBuild.buildGoModule.override { inherit go; };
+      args = lib.functionArgs pkg.override;
+      arg =
+        lib.findFirst (a: args ? ${a})
+          (throw "go-vex: govulncheck in this nixpkgs takes neither buildGoLatestModule nor buildGoModule")
+          [
+            "buildGoLatestModule"
+            "buildGoModule"
+          ];
+    in
+    pkg.override { ${arg} = builder; };
 in
 runCommand "${name}-vex-${package.version}"
   {
