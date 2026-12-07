@@ -38,7 +38,7 @@
 {
   lib,
   runCommand,
-  buildPackages,
+  pkgsBuildBuild,
   govulndb,
   package,
   name ? package.pname,
@@ -48,16 +48,27 @@
 let
   binary = lib.getExe package;
 
-  # The toolchain the package was built with. govulncheck runs it to list
-  # packages, and it must be new enough for the module's `go` directive.
-  inherit (package) go;
+  # A Go of the same minor version as the one the package was built with, but
+  # native: built for and targeting the build machine. govulncheck runs it to
+  # list packages, and it must be new enough for the module's `go` directive.
+  #
+  # Not `package.go` itself: in a cross package set that is a compiler
+  # *targeting* the cross platform. Building govulncheck with it would produce
+  # a govulncheck for that platform, which cannot run here; and it is a
+  # derivation the binary cache does not have. The analysis does not need a
+  # cross compiler anyway -- it reads GOOS/GOARCH from the environment, and
+  # every Go can list and type-check packages for every platform.
+  goAttr = "go_" + lib.replaceStrings [ "." ] [ "_" ] (lib.versions.majorMinor package.go.version);
+  go =
+    pkgsBuildBuild.${goAttr}
+      or (throw "go-vex: no ${goAttr} in nixpkgs for ${package.name}, built with Go ${package.go.version}");
 
   # govulncheck type-checks with the go/types it was compiled with, which
-  # rejects language features newer than itself. Building it with the
-  # package's own toolchain keeps the two from drifting apart when the
-  # package moves to a newer Go than nixpkgs' default.
-  govulncheck = buildPackages.govulncheck.override {
-    buildGoModule = buildPackages.buildGoModule.override { inherit go; };
+  # rejects language features newer than itself. Building it with that same
+  # Go keeps the two from drifting apart when the package moves to a newer Go
+  # than nixpkgs' default.
+  govulncheck = pkgsBuildBuild.govulncheck.override {
+    buildGoModule = pkgsBuildBuild.buildGoModule.override { inherit go; };
   };
 in
 runCommand "${name}-vex-${package.version}"
@@ -65,7 +76,7 @@ runCommand "${name}-vex-${package.version}"
     nativeBuildInputs = [
       govulncheck
       go
-      buildPackages.jq
+      pkgsBuildBuild.jq
     ];
 
     passthru = {

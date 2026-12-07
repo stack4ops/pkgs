@@ -26,13 +26,18 @@
 # network, no module cache, no source tree.
 #
 # CROSS: built from the overlay, so `pkgsCross.aarch64-multiplatform.zot-sbom`
-# describes the aarch64 binary. The tools come from buildPackages because they
-# run on the build machine; reading a foreign-architecture binary is fine,
-# since nothing executes it.
+# describes the aarch64 binary. The tools come from pkgsBuildBuild -- built for
+# and targeting the build machine -- because they run there, and because that
+# is the set the binary cache has. `buildPackages.go` would be the wrong one:
+# in a cross package set it is a Go compiler *targeting aarch64*, a different
+# derivation from the native one, which nobody caches -- so asking for it
+# compiles a whole Go toolchain from source just to run `go version -m`.
+# Reading a foreign-architecture binary needs no foreign toolchain; nothing
+# executes it.
 {
   lib,
   runCommand,
-  buildPackages,
+  pkgsBuildBuild,
   zot,
 }:
 
@@ -42,12 +47,12 @@ in
 runCommand "zot-sbom-${zot.version}"
   {
     nativeBuildInputs = [
-      buildPackages.cyclonedx-gomod
+      pkgsBuildBuild.cyclonedx-gomod
       # `cyclonedx-gomod bin` shells out to `go version -m`. Any Go reads the
       # build info of a binary from a newer one; the toolchain zot is built
       # with does not have to match.
-      buildPackages.go
-      buildPackages.jq
+      pkgsBuildBuild.go
+      pkgsBuildBuild.jq
     ];
 
     passthru = {
