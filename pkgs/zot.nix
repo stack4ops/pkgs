@@ -41,6 +41,25 @@ buildGo127Module rec {
   # For the full flavour:
   # tags = [ "sync" "search" "scrub" "metrics" "lint" "ui" "mgmt" "imagetrust" "events" ];
 
+  # No cgo. Nothing in the minimal build needs it -- no package of zot's own
+  # or of a dependency links C code -- but Go enables it by default whenever a
+  # C compiler is around, and nixpkgs always has one. With it on, the standard
+  # library's net and os/user packages take their cgo variants and the binary
+  # comes out dynamically linked against glibc: glibc, libgcc, libidn2 and
+  # libunistring then ride along in every image's closure and SBOM for the
+  # sake of a DNS resolver and a passwd lookup Go also implements natively.
+  #
+  # Off, the binary is static and self-contained, the cross build needs no
+  # cross C toolchain, and the vulnerability analysis (go-vex.nix) needs no C
+  # compiler either. It also makes true what flake.nix's cross comment has
+  # always claimed: zot here is pure Go.
+  #
+  # If a future zot, or the full flavour's extensions, pull in a package with
+  # `import "C"`, the build fails here with "build constraints exclude all Go
+  # files" for that package rather than silently linking C. That is the moment
+  # to decide, not before.
+  env.CGO_ENABLED = 0;
+
   ldflags = [
     "-s"
     "-w"

@@ -17,7 +17,7 @@ repository.
 
 | Path | What |
 |---|---|
-| `pkgs/zot.nix` | the zot binary (`buildGo127Module`, minimal build, no extensions) |
+| `pkgs/zot.nix` | the zot binary (`buildGo127Module`, minimal build, no extensions, `CGO_ENABLED=0` -- static) |
 | `pkgs/zot-sbom.nix` | CycloneDX SBOM of the modules linked into that binary -- see [SBOM](#sbom) |
 | `pkgs/sbom-normalize.jq` | turns a `cyclonedx-gomod bin` SBOM into the supplementary-SBOM convention |
 | `modules/zot.nix` | `services.zot` -- DynamicUser, systemd hardening, htpasswd via `LoadCredential` |

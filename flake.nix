@@ -107,11 +107,11 @@
           # overridden to get that, which is why the doCheck plumbing this
           # file used to carry is gone.
           #
-          # Cross works here because zot is pure Go: no cgo, no C
-          # dependency, nothing that would need a cross C toolchain. Should a
-          # future zot pull in cgo, this attribute is where it breaks, and it
-          # breaks on a native builder with a readable error rather than
-          # somewhere inside qemu.
+          # Cross works here because zot is pure Go and built with
+          # CGO_ENABLED=0 (pkgs/zot.nix): no C dependency, nothing that would
+          # need a cross C toolchain. Should a future zot pull in cgo, the
+          # native build already fails on it, with a readable error rather
+          # than somewhere inside qemu.
           #
           # NOT WHAT THE IMAGES REPOSITORY CONSUMES. It applies the overlay to
           # its own nixpkgs and takes `pkgsCross.aarch64-multiplatform.zot`
