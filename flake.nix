@@ -2,10 +2,23 @@
   description = "stack4ops Nix packages and NixOS modules";
 
   inputs = {
-    # Pinned to the release the consuming hosts track. Following unstable here
-    # would drag a second nixpkgs instance -- and a second Go toolchain and
-    # cacert -- into any system that imports this flake.
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    # Tracks nixos-unstable. Packages here are built at the edge, and the
+    # integration tests (checks.*) are what catches a bad bump. Stability is
+    # established downstream, by digest pinning at runtime and promotion
+    # through staging, not by holding nixpkgs back here.
+    #
+    # nixos-unstable rather than nixpkgs-unstable or master: it only advances
+    # once Hydra has built and tested the NixOS set, so the module and the VM
+    # tests in this flake always see a revision cache.nixos.org has.
+    #
+    # Consumers decide which nixpkgs they actually use. One that should not
+    # carry a second nixpkgs instance -- and with it a second Go toolchain and
+    # cacert -- either applies overlays.default to its own nixpkgs or sets
+    # `inputs.pkgs.inputs.nixpkgs.follows = "nixpkgs"`. stack4ops/images goes
+    # the other way and follows this one (`nixpkgs.follows = "pkgs/nixpkgs"`),
+    # so package, image and the aarch64 cross toolchain share one revision
+    # and one binary-cache entry.
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   };
 
   outputs =
