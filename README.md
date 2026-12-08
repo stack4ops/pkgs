@@ -231,8 +231,13 @@ every evaluation.
 ## VEX
 
 `zot-vex` says, for every known vulnerability in a module linked into zot,
-whether zot's code can reach it: an OpenVEX document at
-`$out/vex/zot.openvex.json`, produced by `govulncheck` in source mode.
+whether zot's code can reach it, produced by `govulncheck` in source mode and
+written in two formats with the same statements:
+
+| File | Format | Purpose |
+| --- | --- | --- |
+| `$out/vex/zot.cdx.json` | CycloneDX 1.6 VEX | what gets attested (`https://cyclonedx.org/vex`) and the admission side reads |
+| `$out/vex/zot.openvex.json` | OpenVEX 0.2.0 | govulncheck's own statement, normalised; the CycloneDX one is checked against it |
 
 - `affected` -- the vulnerable function is reachable from zot's code;
 - `not_affected` with `vulnerable_code_not_in_execute_path` -- the vulnerable
@@ -271,11 +276,21 @@ it changes with every snapshot, and an image carrying it would change digest
 daily without any change in what it runs. It belongs next to the image as an
 attestation of the image's digest, re-attested when the document changes.
 
+**CycloneDX mapping** (`pkgs/vex-cyclonedx.jq`): `affected` becomes
+`exploitable`, `not_affected` stays, and the justifications become
+`code_not_reachable` and `code_not_present`. The vulnerability `id` is the Go
+database's (`GO-2025-3487`); CVE and GHSA aliases are `references`, so a
+finding known by its CVE still finds its statement. The affected modules are
+listed as components with their purl as `bom-ref`, so every `affects[].ref`
+resolves inside the document and matches the SBOM component of the same purl.
+No `serialNumber`, for the same reason as the SBOM: same input, same bytes.
+
 `pkgs/go-vex.nix` is generic: `callPackage ./pkgs/go-vex.nix { package = <a Go
 package>; }` gives the same for any package built with `buildGoModule`.
 
-`checks.<system>.zot-vex` (`tests/go-vex.nix`) checks the document against the
-binary and the snapshot: govulncheck's placeholders replaced, purls in the
+`checks.<system>.zot-vex` (`tests/go-vex.nix`) checks the documents against the
+binary, the snapshot and each other -- the CycloneDX one must carry exactly
+the OpenVEX statements under the mapping above: govulncheck's placeholders replaced, purls in the
 SBOM's spelling (`pkg:golang/golang.org/x/net@v0.61.0`,
 `pkg:golang/stdlib@1.27.4`), dated by the snapshot, and every statement about
 a module linked into zot at the version linked in.

@@ -1,9 +1,15 @@
-# An OpenVEX document for a Go package: which known vulnerabilities in the
-# modules linked into its binary are reachable from its code, according to
+# A VEX document for a Go package: which known vulnerabilities in the modules
+# linked into its binary are reachable from its code, according to
 # govulncheck's call-graph analysis, against one pinned snapshot of the Go
-# vulnerability database.
+# vulnerability database. Written twice, same statements, two formats:
 #
-#   $out/vex/<name>.openvex.json
+#   $out/vex/<name>.openvex.json   what govulncheck produces, normalised
+#   $out/vex/<name>.cdx.json       CycloneDX 1.6 VEX, derived from the above
+#
+# The CycloneDX one is what gets attested: it is the format the admission
+# side reads, and the one the SBOM is in, so a single toolchain covers both.
+# The OpenVEX one stays because it is the analysis as govulncheck stated it,
+# and the CycloneDX document is checked against it (tests/go-vex.nix).
 #
 # Generic over the package -- `callPackage ./go-vex.nix { package = zot; }` --
 # because nothing in it is zot-specific: what to analyse is read from the
@@ -35,6 +41,8 @@
 # the timestamp becomes the snapshot's `modified` instead of the wall clock;
 # purls are written the way the SBOM writes them, so a consumer can match a
 # statement to a component; and the @id is recomputed over the result.
+# pkgs/vex-cyclonedx.jq then rewrites that result as CycloneDX; how the two
+# vocabularies map is explained there.
 {
   lib,
   runCommand,
@@ -97,10 +105,11 @@ runCommand "${name}-vex-${package.version}"
     passthru = {
       inherit binary govulndb;
       document = "vex/${name}.openvex.json";
+      cyclonedx = "vex/${name}.cdx.json";
     };
 
     meta = {
-      description = "OpenVEX of the known vulnerabilities reachable from ${name} ${package.version}";
+      description = "OpenVEX and CycloneDX VEX of the known vulnerabilities reachable from ${name} ${package.version}";
       inherit (package.meta) platforms;
     };
   }
@@ -144,4 +153,11 @@ runCommand "${name}-vex-${package.version}"
     mkdir -p "$out/vex"
     jq -S --arg id "urn:sha256:$id" '. + {"@id": $id}' "$TMPDIR/body.json" \
       > "$out/vex/${name}.openvex.json"
+
+    jq -S \
+      --arg product "pkg:golang/$mod@v${package.version}" \
+      --arg tool ${lib.escapeShellArg govulncheck.version} \
+      --arg author ${lib.escapeShellArg author} \
+      -f ${./vex-cyclonedx.jq} "$out/vex/${name}.openvex.json" \
+      > "$out/vex/${name}.cdx.json"
   ''

@@ -1,11 +1,14 @@
-# Checks a *-vex document (pkgs/go-vex.nix) against the binary it is about.
+# Checks the *-vex documents (pkgs/go-vex.nix) against the binary they are
+# about, and the CycloneDX one against the OpenVEX one it is derived from.
 #
 # What breaks silently otherwise: a govulncheck release that changes its
 # output, so the normaliser leaves placeholders or %2F-escaped purls behind and
 # no consumer can match a statement to an SBOM component any more; a statement
 # about a module the binary does not contain, or about another version of it;
 # a timestamp from the clock instead of the database, after which freshness
-# checks measure the build, not the data.
+# checks measure the build, not the data; a CycloneDX document that says
+# something the OpenVEX one does not -- a vulnerability more or less, another
+# state, a ref that resolves to nothing.
 #
 # Reads the document, the snapshot and the binary's build info; executes
 # nothing. A document with no statements passes -- "nothing known applies" is
@@ -61,6 +64,37 @@ runCommand "${vex.name}-check"
     grep -q '%2F' named && fail "escaped purls left: $(grep '%2F' named | head -3)"
     stray=$(comm -23 named <(sort -u linked))
     [ -z "$stray" ] || fail "subcomponents not linked into the binary: $stray"
+
+    # --- CycloneDX: the same statements, nothing more, nothing less ---------
+    cdx=${vex}/${vex.cyclonedx}
+    jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.6"' "$cdx" >/dev/null \
+      || fail "not a CycloneDX 1.6 document"
+    jq -e 'has("serialNumber") | not' "$cdx" >/dev/null || fail "serialNumber makes it non-reproducible"
+    [ "$(jq -r .metadata.timestamp "$cdx")" = "$want" ] || fail "CycloneDX timestamp is not the snapshot's"
+    jq -e --arg p "pkg:golang/$mod@v" '.metadata.component.purl | startswith($p)' "$cdx" >/dev/null \
+      || fail "CycloneDX product is not $mod"
+
+    # id -> state, from both sides, with the documented mapping applied.
+    jq -S '[.statements[] | {(.vulnerability.name): ({
+             not_affected: "not_affected", affected: "exploitable",
+             fixed: "resolved", under_investigation: "in_triage" }[.status])}] | add // {}' \
+      "$doc" > want-states
+    jq -S '[.vulnerabilities[] | {(.id): .analysis.state}] | add // {}' "$cdx" > got-states
+    cmp -s want-states got-states \
+      || fail "CycloneDX states differ from OpenVEX: $(diff want-states got-states | head -10)"
+    jq -e '[.vulnerabilities[] | select(.analysis.state == "not_affected") | .analysis.justification]
+           | all(. != null)' "$cdx" >/dev/null || fail "CycloneDX not_affected without justification"
+
+    # Every ref resolves inside the document, and the affected sets agree.
+    jq -e '([.metadata.component."bom-ref"] + [(.components // [])[]."bom-ref"]) as $known
+           | [.vulnerabilities[].affects[].ref] | all(. as $r | $known | index($r))' "$cdx" >/dev/null \
+      || fail "an affects ref resolves to no component"
+    jq -e '[(.components // [])[]."bom-ref"] | . == unique' "$cdx" >/dev/null || fail "duplicate bom-ref"
+    jq -r '.vulnerabilities[].affects[].ref' "$cdx" | sort -u > cdx-refs
+    jq -r '.metadata.component.purl' "$cdx" > product
+    comm -23 cdx-refs product > cdx-named
+    comm -23 named product | cmp -s - cdx-named \
+      || fail "CycloneDX affects other components than OpenVEX names"
 
     echo "$(jq '.statements | length' "$doc") statements," \
       "$(jq '[.statements[] | select(.status == "affected")] | length' "$doc") affected," \
