@@ -120,6 +120,30 @@
           # owns the package, instead of one step downstream.
           zot-aarch64 = pkgs.pkgsCross.aarch64-multiplatform.zot;
 
+          # The Go compiler zot-aarch64 is built with: runs on x86_64, emits
+          # arm64. Exposed as a job of its own so that argunix pushes it to
+          # the binary cache.
+          #
+          # WHY IT NEEDS THAT. Static linking is about what zot needs at run
+          # time; this is what it needs at build time. nixpkgs builds a Go
+          # compiler per target platform, cache.nixos.org does not carry the
+          # cross one, and argunix pushes only the output closures of its
+          # jobs -- a build-time dependency is in none of them. So every
+          # rebuild of zot-aarch64 on a host that no longer has the compiler
+          # (after GC, or a fresh machine) compiled it again first: about ten
+          # minutes. As a job, it lands in the cache and is substituted.
+          #
+          # Taken from zot itself (`passthru.go` of buildGoModule) rather than
+          # named as go_1_27, so it is always exactly the compiler zot uses and
+          # follows zot to a new Go release without a second edit.
+          #
+          # A CACHE HIT NEEDS THE SAME NIXPKGS. The compiler's store path
+          # depends on the nixpkgs revision it comes from; a consumer that
+          # applies the overlay to a different nixpkgs gets a different path
+          # and builds its own. stack4ops/images therefore either follows this
+          # flake's nixpkgs or exposes the same attribute from its own set.
+          zot-aarch64-toolchain = pkgs.pkgsCross.aarch64-multiplatform.zot.go;
+
           # The SBOM of the binary above, in DevGuard's supplementary-SBOM
           # convention: $out/sboms/zot.json, root component named after the
           # binary's path in the image. An image lists it next to zot; see

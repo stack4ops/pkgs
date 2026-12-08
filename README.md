@@ -42,6 +42,7 @@ packages.x86_64-linux.zot          # the binary
 packages.x86_64-linux.default      # = zot
 packages.x86_64-linux.zot-aarch64  # the same binary, cross-compiled
 packages.x86_64-linux.zot-sbom     # SBOM of zot: $out/sboms/zot.json
+packages.x86_64-linux.zot-aarch64-toolchain  # the cross Go zot-aarch64 is built with, for the binary cache
 packages.x86_64-linux.zot-sbom-aarch64  # SBOM of zot-aarch64
 packages.x86_64-linux.zot-vex      # OpenVEX of zot: $out/vex/zot.openvex.json
 packages.x86_64-linux.zot-vex-aarch64   # OpenVEX of zot-aarch64
