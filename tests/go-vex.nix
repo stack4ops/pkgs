@@ -39,9 +39,12 @@ runCommand "${vex.name}-check"
     jq -e '."@id" | startswith("urn:sha256:")' "$doc" >/dev/null || fail "@id not content-derived"
     jq -e '.author != "Unknown Author"' "$doc" >/dev/null || fail "author placeholder left"
 
-    want=$(jq -r .modified ${vex.govulndb}/db/index/db.json)
+    # Dated by when the snapshot was checked; a snapshot from before
+    # checked.json existed falls back to the database's own `modified`.
+    modified=$(jq -r .modified ${vex.govulndb}/db/index/db.json)
+    want=$(jq -er .checked ${vex.govulndb}/checked.json 2>/dev/null || printf '%s' "$modified")
     [ "$(jq -r .timestamp "$doc")" = "$want" ] \
-      || fail "timestamp $(jq -r .timestamp "$doc") is not the snapshot's modified $want"
+      || fail "timestamp $(jq -r .timestamp "$doc") is not the snapshot's check time $want"
 
     mod=$(go version -m "$bin" | awk '$1 == "mod" { print $2 }')
     jq -e --arg p "pkg:golang/$mod@v" \
@@ -79,6 +82,21 @@ runCommand "${vex.name}-check"
     [ "$(jq -r .metadata.timestamp "$cdx")" = "$want" ] || fail "CycloneDX timestamp is not the snapshot's"
     jq -e --arg p "pkg:golang/$mod@v" '.metadata.component.purl | startswith($p)' "$cdx" >/dev/null \
       || fail "CycloneDX product is not $mod"
+
+    [ "$(jq -r '.metadata.properties[] | select(.name == "go:vulndb-modified") | .value' "$cdx")" = "$modified" ] \
+      || fail "go:vulndb-modified is not the database's modified $modified"
+
+    # Every vulnerability is rated, with a CycloneDX severity; a rating
+    # sourced from an advisory names one of the vulnerability's aliases.
+    jq -e '[.vulnerabilities[] | (.ratings // []) | length > 0] | all' "$cdx" >/dev/null \
+      || fail "a vulnerability has no rating"
+    jq -e '[.vulnerabilities[].ratings[].severity]
+           | all(. as $s | ["critical","high","medium","low","info","none","unknown"] | index($s))' \
+      "$cdx" >/dev/null || fail "a rating has no CycloneDX severity"
+    jq -e '[.vulnerabilities[] | ([.references[]?.id]) as $aliases
+            | .ratings[] | .source.url? // empty
+            | sub("^https://github.com/advisories/"; "") | . as $g | $aliases | index($g)]
+           | all' "$cdx" >/dev/null || fail "a rating names an advisory that is not an alias"
 
     # The platform it says it was analysed for is the one the binary is for.
     for key in GOOS GOARCH CGO_ENABLED; do

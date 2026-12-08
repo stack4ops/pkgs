@@ -283,6 +283,14 @@ database's (`GO-2025-3487`); CVE and GHSA aliases are `references`, so a
 finding known by its CVE still finds its statement. The affected modules are
 listed as components with their purl as `bom-ref`, so every `affects[].ref`
 resolves inside the document and matches the SBOM component of the same purl.
+Each vulnerability carries a `ratings` entry from the GitHub advisory among
+its aliases -- `severity` (`MODERATE` becomes `medium`) and the CVSS vector --
+because the Go database assigns no severity and admission policies count
+exploitable findings by it. Without such an advisory the rating is
+`unknown`, explicitly. The document's `timestamp` is when the snapshot was
+checked (`checked.json` in stack4ops/govulndb), not when the database last
+changed; that one is `go:vulndb-modified`.
+
 `metadata.properties` records the platform the analysis ran for (`go:GOOS`,
 `go:GOARCH`, `go:CGO_ENABLED`, and `go:-tags` if any), read from the binary:
 build constraints decide which code exists, so an arm64 document is a

@@ -10,6 +10,9 @@
 #   $goos, $goarch, $cgo, $tags
 #               the build settings the analysis ran with, from the binary's
 #               build info; $tags may be empty
+#   $modified   the Go database's own `modified`; the document's timestamp is
+#               when the snapshot was checked, which may be later
+#   $ghsa       (slurped) one object, GitHub advisories keyed by GHSA id
 #
 # STATUS: OpenVEX's four states map one to one onto CycloneDX analysis states,
 # following CISA's "Minimum Requirements for VEX" mapping. `affected` becomes
@@ -35,6 +38,14 @@
 # it ran with go into metadata.properties, under the names `go version -m`
 # uses. Without them the amd64 and arm64 documents of a package are often
 # byte-identical, and nothing in the arm64 one shows it was checked for arm64.
+#
+# RATINGS: the Go database assigns no severity, by design, and admission
+# policies count exploitable findings by severity -- a finding without a
+# rating is not counted at all. The severity comes from the GitHub advisory
+# the Go entry lists as an alias: its `database_specific.severity`
+# (MODERATE is CycloneDX's `medium`) and its CVSS vector, v4 preferred.
+# A vulnerability without such an advisory is rated `unknown`, explicitly,
+# so the gap is visible rather than read as harmless.
 #
 # IDS: the Go database's own id (GO-YYYY-NNNN) is the vulnerability id, because
 # that is what the analysis is about. CVE and GHSA aliases become `references`,
@@ -75,6 +86,32 @@ def component:
 
 def refs_of: [.products[] | (.subcomponents // []) | .[]["@id"]];
 
+def cdx_severity:
+  { "LOW": "low", "MODERATE": "medium", "MEDIUM": "medium", "HIGH": "high", "CRITICAL": "critical" }[ascii_upcase]
+  // "unknown";
+
+def cvss_method:
+  if startswith("CVSS:4.0") then "CVSSv4"
+  elif startswith("CVSS:3.1") then "CVSSv31"
+  elif startswith("CVSS:3.0") then "CVSSv3"
+  else "other"
+  end;
+
+# Ratings for a vulnerability known under `names` (its id and aliases).
+def ratings_for(names):
+  ($ghsa[0] // {}) as $advisories
+  | [ names[] | select(startswith("GHSA-")) | $advisories[.] // empty
+      | . as $a
+      | ((.severity // []) | map(select(.type == "CVSS_V4")) + map(select(.type == "CVSS_V3")) | .[0]) as $cvss
+      | { source: { name: "GitHub Advisory Database", url: "https://github.com/advisories/\($a.id)" },
+          severity: (($a.database_specific.severity // "") | cdx_severity) }
+        + (if $cvss then { method: ($cvss.score | cvss_method), vector: $cvss.score } else {} end)
+    ]
+  | unique_by(.source.url)
+  | if length == 0 then
+      [ { severity: "unknown", justification: "no GitHub advisory among the aliases carries a severity" } ]
+    else . end;
+
 (.statements // []) as $statements
 # The product is metadata.component already; listing it again would give two
 # components the same bom-ref.
@@ -91,7 +128,8 @@ def refs_of: [.products[] | (.subcomponents // []) | .[]["@id"]];
         [
           { name: "go:GOOS", value: $goos },
           { name: "go:GOARCH", value: $goarch },
-          { name: "go:CGO_ENABLED", value: $cgo }
+          { name: "go:CGO_ENABLED", value: $cgo },
+          { name: "go:vulndb-modified", value: $modified }
         ]
         + (if $tags == "" then [] else [ { name: "go:-tags", value: $tags } ] end)
       ),
@@ -121,6 +159,7 @@ def refs_of: [.products[] | (.subcomponents // []) | .[]["@id"]];
                 | map({ id: ., source: alias_source })
               ),
               description: $s.vulnerability.description,
+              ratings: ratings_for([ $s.vulnerability.name ] + ($s.vulnerability.aliases // [])),
               analysis: (
                 { state: ($s.status | cdx_state) }
                 + (if $s.justification then { justification: ($s.justification | cdx_justification) } else {} end)

@@ -142,10 +142,15 @@ runCommand "${name}-vex-${package.version}"
     govulncheck -db "file://${govulndb}/db" -format openvex \
       ''${tags:+-tags "$tags"} "$pkg" > "$TMPDIR/raw.json"
 
+    # Dated by when the snapshot was CHECKED, not by when the database last
+    # changed: the question a consumer asks is how recently these statements
+    # were checked, and the Go database can go days without a change. An
+    # older snapshot without checked.json falls back to `modified`.
     modified=$(jq -er .modified ${govulndb}/db/index/db.json)
+    checked=$(jq -er .checked ${govulndb}/checked.json 2>/dev/null || printf '%s' "$modified")
     jq -S \
       --arg author ${lib.escapeShellArg author} \
-      --arg timestamp "$modified" \
+      --arg timestamp "$checked" \
       --arg product "pkg:golang/$mod@v${package.version}" \
       -f ${./vex-normalize.jq} "$TMPDIR/raw.json" > "$TMPDIR/body.json"
 
@@ -157,9 +162,21 @@ runCommand "${name}-vex-${package.version}"
     jq -S --arg id "urn:sha256:$id" '. + {"@id": $id}' "$TMPDIR/body.json" \
       > "$out/vex/${name}.openvex.json"
 
+    # The GitHub advisories among the statements' aliases, as one object
+    # keyed by id: the Go database has no severities, these do. Missing
+    # ones are simply absent; vex-cyclonedx.jq rates those "unknown".
+    jq -r '[.statements[]?.vulnerability.aliases[]?] | unique[] | select(startswith("GHSA-"))' \
+      "$out/vex/${name}.openvex.json" \
+      | while read -r ghsa; do
+          if [ -f "${govulndb}/ghsa/$ghsa.json" ]; then cat "${govulndb}/ghsa/$ghsa.json"; fi
+        done \
+      | jq -s 'map({(.id): .}) | add // {}' > "$TMPDIR/ghsa.json"
+
     jq -S \
       --arg product "pkg:golang/$mod@v${package.version}" \
       --arg tool ${lib.escapeShellArg govulncheck.version} \
+      --arg modified "$modified" \
+      --slurpfile ghsa "$TMPDIR/ghsa.json" \
       --arg author ${lib.escapeShellArg author} \
       --arg goos "$GOOS" --arg goarch "$GOARCH" --arg cgo "$CGO_ENABLED" --arg tags "$tags" \
       -f ${./vex-cyclonedx.jq} "$out/vex/${name}.openvex.json" \
