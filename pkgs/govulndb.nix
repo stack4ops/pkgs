@@ -9,21 +9,21 @@
 # `modified` moved, so every state is a commit -- pinnable, refetchable, and an
 # audit trail of which database a VEX was checked against.
 #
-# The pin lives in govulndb.json, written by scripts/update-govulndb rather
-# than by hand. `modified` there is informational; the VEX reads the value from
-# the snapshot itself.
-{ lib, fetchFromGitHub }:
+# The pin is the flake input `govulndb`, i.e. a node in flake.lock, so Renovate
+# moves it like any other input (see renovate.json for its daily schedule) and
+# no script of our own is involved. `src` is that input as the flake hands it
+# over: a store path of the repository at the locked commit.
+#
+# Passed through as it is, not copied into a derivation of its own: the
+# database is tens of thousands of small files, and every *-vex derivation
+# reads it in place. That also means it is not a package -- the flake exports
+# it from the overlay only.
+{ lib, src }:
 
-let
-  pin = lib.importJSON ./govulndb.json;
-in
-fetchFromGitHub {
-  inherit (pin)
-    owner
-    repo
-    rev
-    hash
-    ;
-  # The default name, "source", says nothing in a store listing or a build log.
-  name = "govulndb-${lib.substring 0 12 pin.rev}";
-}
+# Fail at evaluation, with a message, rather than inside govulncheck with
+# "no such file": the input pointing at something that is not a snapshot is
+# the one mistake this file can catch.
+assert lib.assertMsg (builtins.pathExists "${src}/db/index/db.json")
+  "govulndb: ${toString src} has no db/index/db.json -- is the `govulndb` input a stack4ops/govulndb snapshot?";
+
+src

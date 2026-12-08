@@ -10,7 +10,7 @@
     "enabled": true
   },
   "lockFileMaintenance": {
-    "description": "nix flake update for the nixpkgs input, weekly. The service runs once at 02:17, so the window has to contain that time.",
+    "description": "nix flake update for all inputs, weekly: nixpkgs moves here. govulndb moves daily on its own, see packageRules. The service runs once at 02:17, so the window has to contain that time.",
     "enabled": true,
     "schedule": [
       "before 4am on monday"
@@ -31,6 +31,22 @@
     }
   ],
   "packageRules": [
+    {
+      "description": "govulndb: the vulnerability database snapshot behind the VEX. Daily, because a VEX is only as current as its database; automerged, because a bump changes no package and no image digest, only the *-vex documents, which the zot-vex check verifies. Same window as lockFileMaintenance, since the service runs once a night.",
+      "matchManagers": [
+        "nix"
+      ],
+      "matchDepNames": [
+        "govulndb"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "schedule": [
+        "before 4am"
+      ],
+      "automerge": true
+    },
     {
       "description": "Annotated versions: patch and minor automerge after a short soak, major stays manual",
       "matchManagers": [

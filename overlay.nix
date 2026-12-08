@@ -6,6 +6,12 @@
 #
 # Image attributes are NOT defined here. They live in the images repository,
 # whose overlay composes `ociImages` on top of whatever this one provides.
+#
+# Takes the flake inputs it needs before the usual `final: prev:`, because one
+# package here is a pinned *input* rather than a fetch: the vulnerability
+# database snapshot. flake.nix applies it (`overlays.default`); nothing else
+# should import this file directly.
+{ govulndb }:
 final: prev: {
   # Kept as a top-level attribute rather than scoped, because that is what the
   # NixOS module's `package` option defaults to (`pkgs.zot`) and what the
@@ -19,11 +25,11 @@ final: prev: {
   # and gets the SBOM of exactly that binary.
   zot-sbom = final.callPackage ./pkgs/zot-sbom.nix { };
 
-  # A pinned snapshot of the Go vulnerability database (pkgs/govulndb.nix),
-  # the one input every *-vex document is checked against. Top-level so a
-  # consumer can override it with a fresher -- or an older -- snapshot of its
-  # own without touching anything else.
-  govulndb = final.callPackage ./pkgs/govulndb.nix { };
+  # The snapshot of the Go vulnerability database locked in flake.lock
+  # (pkgs/govulndb.nix), the one input every *-vex document is checked
+  # against. Top-level so a consumer can override it with a fresher -- or an
+  # older -- snapshot of its own without touching anything else.
+  govulndb = final.callPackage ./pkgs/govulndb.nix { src = govulndb; };
 
   # Which known vulnerabilities in zot's linked modules its code actually
   # reaches, per govulncheck, as OpenVEX (pkgs/go-vex.nix). Like zot-sbom it

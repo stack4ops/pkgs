@@ -19,6 +19,20 @@
     # so package, image and the aarch64 cross toolchain share one revision
     # and one binary-cache entry.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+    # Daily snapshots of the Go vulnerability database (vuln.go.dev), one
+    # commit per state; pkgs/govulndb.nix explains why it is a repository.
+    # An input rather than a fetch with a hash, so the pin is a flake.lock
+    # node Renovate moves on its own schedule -- daily, see renovate.json --
+    # independently of nixpkgs. A bump rebuilds the *-vex derivations and
+    # nothing else.
+    #
+    # Not a flake: plain data. Branch spelled out so Renovate has a ref to
+    # follow.
+    govulndb = {
+      url = "github:stack4ops/govulndb/main";
+      flake = false;
+    };
   };
 
   outputs =
@@ -79,7 +93,11 @@
       # `pkgsCross.aarch64-multiplatform.zot` -- overlays propagate into
       # `pkgsCross`, so nothing extra is exported for it. `zot-aarch64` below
       # exists to prove that path still compiles, not to be consumed.
-      overlays.default = import ./overlay.nix;
+      #
+      # The overlay is applied with this flake's govulndb input, so a consumer
+      # gets the snapshot locked here along with the packages, and bumping
+      # this flake in the consumer's lock brings the newer database with it.
+      overlays.default = import ./overlay.nix { inherit (inputs) govulndb; };
 
       # The module defaults `services.zot.package` to `pkgs.zot`, so a
       # consumer that applies the overlay above needs no further wiring.
@@ -168,10 +186,11 @@
           # it reaches for pkgsCross.aarch64-multiplatform.zot-sbom itself.
           zot-sbom-aarch64 = pkgs.pkgsCross.aarch64-multiplatform.zot-sbom;
 
-          # Reachability of known vulnerabilities in zot, as OpenVEX, checked
-          # against the snapshot pinned in pkgs/govulndb.json -- see
-          # pkgs/go-vex.nix. Exported so CI builds it and a bump of the pin
-          # shows up as a rebuild here; consumers take it from the overlay.
+          # Reachability of known vulnerabilities in zot, as OpenVEX and
+          # CycloneDX VEX, checked against the snapshot locked as the
+          # `govulndb` input -- see pkgs/go-vex.nix. Exported so CI builds it
+          # and a bump of the input shows up as a rebuild here; consumers take
+          # it from the overlay.
           zot-vex = pkgs.zot-vex;
 
           # Canary for the cross path, as for zot-sbom-aarch64: the same
@@ -179,7 +198,8 @@
           # files and so can reach other code.
           zot-vex-aarch64 = pkgs.pkgsCross.aarch64-multiplatform.zot-vex;
 
-          govulndb = pkgs.govulndb;
+          # No `govulndb` here: it is the input's source tree, not a
+          # derivation, and `packages` may only hold derivations.
         };
 
         apps.default = {

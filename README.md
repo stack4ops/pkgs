@@ -28,8 +28,7 @@ repository.
 | `tests/zot-sbom.nix` | the SBOM checked against `go version -m` of the binary |
 | `pkgs/go-vex.nix` | OpenVEX of the known vulnerabilities a Go package's code reaches (govulncheck) -- see [VEX](#vex) |
 | `pkgs/vex-normalize.jq` | puts identities, the database date and SBOM-style purls into govulncheck's OpenVEX |
-| `pkgs/govulndb.nix`, `pkgs/govulndb.json` | the pinned snapshot of the Go vulnerability database |
-| `scripts/update-govulndb` | moves that pin to the newest snapshot |
+| `pkgs/govulndb.nix` | the Go vulnerability database snapshot, from the `govulndb` flake input |
 | `tests/go-vex.nix` | a VEX checked against the binary and the snapshot |
 
 ## Outputs
@@ -46,7 +45,6 @@ packages.x86_64-linux.zot-aarch64-toolchain  # the cross Go zot-aarch64 is built
 packages.x86_64-linux.zot-sbom-aarch64  # SBOM of zot-aarch64
 packages.x86_64-linux.zot-vex      # OpenVEX of zot: $out/vex/zot.openvex.json
 packages.x86_64-linux.zot-vex-aarch64   # OpenVEX of zot-aarch64
-packages.x86_64-linux.govulndb     # the pinned vulnerability database snapshot
 apps.x86_64-linux.default          # run the registry
 devShells.x86_64-linux.default     # zot, htpasswd, nix-update, go, govulncheck
 checks.x86_64-linux.zot-module-config
@@ -254,22 +252,23 @@ sandbox on exactly the code that was built.
 
 **Dated by the database, not by the build.** A VEX is only true as of the
 vulnerability database it was checked against, so that database is an input:
-`govulndb`, a snapshot pinned in `pkgs/govulndb.json`. The document's
+`govulndb`, a snapshot locked as the flake input of that name. The document's
 `timestamp` is the snapshot's own `modified`. Same source, same snapshot, same
 bytes -- `nix build .#zot-vex --rebuild` checks it.
 
 **Freshness is a pin bump.** vuln.go.dev publishes the database as one zip
 under a URL whose content changes daily, which no fixed-output fetch can pin.
 The snapshot repository `stack4ops/govulndb` commits each new state of it, and
+Renovate moves the `govulndb` input to the newest commit every night,
+automerged once `checks.zot-vex` is green (a `packageRules` entry of its own in
+`renovate.json`; nixpkgs stays on the weekly lock maintenance). By hand:
 
 ```sh
-scripts/update-govulndb
+nix flake update govulndb
 ```
 
-moves the pin to the newest commit. Run it on a schedule -- daily keeps a
-consumer that requires a VEX younger than a few days satisfied. Only the
-`*-vex` derivations rebuild; zot, its SBOM and every image digest stay as they
-are.
+Only the `*-vex` derivations rebuild; zot, its SBOM and every image digest stay
+as they are.
 
 **Not part of the image.** Unlike `zot-sbom` it is not listed in `copyToRoot`:
 it changes with every snapshot, and an image carrying it would change digest

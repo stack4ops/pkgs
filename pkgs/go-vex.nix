@@ -29,8 +29,8 @@
 # analysis runs offline, in the sandbox, on exactly the code in the binary.
 #
 # WHY A PINNED DATABASE: a VEX is only true as of the database it was checked
-# against. Taking that database as an input -- govulndb, a snapshot pinned in
-# pkgs/govulndb.json -- makes this a pure function of source, modules and
+# against. Taking that database as an input -- govulndb, a snapshot locked as
+# a flake input -- makes this a pure function of source, modules and
 # snapshot: reproducible, cacheable, and dated by the snapshot rather than by
 # the clock. Freshness is a separate concern, handled by bumping the pin; this
 # derivation then rebuilds and nothing else does, since the document is not

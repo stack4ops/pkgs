@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "govulndb": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796673080,
+        "narHash": "sha256-qzsphjwnmjMrIBC2CNbSV0vBSRhA9RZJQa3c/nXd660=",
+        "owner": "stack4ops",
+        "repo": "govulndb",
+        "rev": "826dfecec7bf4f08a2ae18dd3b78529553612bdf",
+        "type": "github"
+      },
+      "original": {
+        "owner": "stack4ops",
+        "ref": "main",
+        "repo": "govulndb",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1796087880,
@@ -18,6 +35,7 @@
     },
     "root": {
       "inputs": {
+        "govulndb": "govulndb",
         "nixpkgs": "nixpkgs"
       }
     }
