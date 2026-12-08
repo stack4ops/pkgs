@@ -80,6 +80,15 @@ runCommand "${vex.name}-check"
     jq -e --arg p "pkg:golang/$mod@v" '.metadata.component.purl | startswith($p)' "$cdx" >/dev/null \
       || fail "CycloneDX product is not $mod"
 
+    # The platform it says it was analysed for is the one the binary is for.
+    for key in GOOS GOARCH CGO_ENABLED; do
+      have=$(go version -m "$bin" | awk -v k="$key" '
+        $1 == "build" { i = index($2, "="); if (substr($2, 1, i - 1) == k) print substr($2, i + 1) }')
+      said=$(jq -r --arg k "go:$key" '.metadata.properties[] | select(.name == $k) | .value' "$cdx")
+      [ -n "$have" ] && [ "$said" = "$have" ] \
+        || fail "CycloneDX says go:$key=$said, the binary was built with $key=$have"
+    done
+
     # id -> state, from both sides, with the documented mapping applied.
     jq -S '[.statements[] | {(.vulnerability.name): ({
              not_affected: "not_affected", affected: "exploitable",

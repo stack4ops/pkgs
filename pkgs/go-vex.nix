@@ -158,6 +158,7 @@ runCommand "${name}-vex-${package.version}"
       --arg product "pkg:golang/$mod@v${package.version}" \
       --arg tool ${lib.escapeShellArg govulncheck.version} \
       --arg author ${lib.escapeShellArg author} \
+      --arg goos "$GOOS" --arg goarch "$GOARCH" --arg cgo "$CGO_ENABLED" --arg tags "$tags" \
       -f ${./vex-cyclonedx.jq} "$out/vex/${name}.openvex.json" \
       > "$TMPDIR/cdx.json"
 

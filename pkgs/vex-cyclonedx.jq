@@ -7,6 +7,9 @@
 #   $product    purl of the main module, the OpenVEX product
 #   $tool       govulncheck version, recorded as the tool that did the analysis
 #   $author     who publishes the document
+#   $goos, $goarch, $cgo, $tags
+#               the build settings the analysis ran with, from the binary's
+#               build info; $tags may be empty
 #
 # STATUS: OpenVEX's four states map one to one onto CycloneDX analysis states,
 # following CISA's "Minimum Requirements for VEX" mapping. `affected` becomes
@@ -26,6 +29,12 @@
 # this document, with their purl as bom-ref. Every ref then resolves inside the
 # document, and a consumer matches it to its SBOM by purl, written the same way
 # as there.
+#
+# PLATFORM: govulncheck analyses one GOOS/GOARCH at a time, because build
+# constraints decide which files -- and so which calls -- exist. The settings
+# it ran with go into metadata.properties, under the names `go version -m`
+# uses. Without them the amd64 and arm64 documents of a package are often
+# byte-identical, and nothing in the arm64 one shows it was checked for arm64.
 #
 # IDS: the Go database's own id (GO-YYYY-NNNN) is the vulnerability id, because
 # that is what the analysis is about. CVE and GHSA aliases become `references`,
@@ -78,6 +87,14 @@ def refs_of: [.products[] | (.subcomponents // []) | .[]["@id"]];
       timestamp: .timestamp,
       authors: [ { name: $author } ],
       tools: { components: [ { type: "application", name: "govulncheck", version: $tool } ] },
+      properties: (
+        [
+          { name: "go:GOOS", value: $goos },
+          { name: "go:GOARCH", value: $goarch },
+          { name: "go:CGO_ENABLED", value: $cgo }
+        ]
+        + (if $tags == "" then [] else [ { name: "go:-tags", value: $tags } ] end)
+      ),
       component: (
         ($product | sub("^pkg:golang/"; "") | split("@")) as [$name, $version]
         | { type: "application", "bom-ref": $product, name: $name, version: $version, purl: $product }

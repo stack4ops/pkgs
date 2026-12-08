@@ -282,6 +282,11 @@ database's (`GO-2025-3487`); CVE and GHSA aliases are `references`, so a
 finding known by its CVE still finds its statement. The affected modules are
 listed as components with their purl as `bom-ref`, so every `affects[].ref`
 resolves inside the document and matches the SBOM component of the same purl.
+`metadata.properties` records the platform the analysis ran for (`go:GOOS`,
+`go:GOARCH`, `go:CGO_ENABLED`, and `go:-tags` if any), read from the binary:
+build constraints decide which code exists, so an arm64 document is a
+statement about arm64 even when its findings match amd64's.
+
 The `serialNumber` is a UUIDv8 over the sha256 of the rest of the document:
 same statements, same serial and same bytes; a database bump that changes a
 statement changes the serial, which is how argunix knows to attest again.
