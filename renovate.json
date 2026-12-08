@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "timezone": "Europe/Berlin",
-  "description": "Self-contained: no shared preset. The global config on argunixdev says which repositories and which commands are allowed, this file says what to update.",
+  "description": "Self-contained: no shared preset. The global config on argunixdev says which repositories and which commands are allowed, this file says what to update. This repository is handled in the first of the service's two nightly runs (02:17); stack4ops/images follows at 04:17 and picks up what was merged here.",
   "extends": [
     "config:recommended"
   ],
@@ -11,7 +11,7 @@
     "enabled": true
   },
   "lockFileMaintenance": {
-    "description": "nix flake update for all inputs, weekly: nixpkgs moves here. govulndb moves daily on its own, see packageRules. The service runs once at 02:17, so the window has to contain that time.",
+    "description": "nix flake update for all inputs, weekly: this is how nixpkgs (nixos-unstable) moves. Weekly rather than daily because a nixpkgs bump changes every image digest -- a new push, signature and rollout -- while tracking the edge does not need more than that. Runs in the 02:17 run only; the 04:17 run is for stack4ops/images.",
     "enabled": true,
     "schedule": [
       "before 4am on monday"
@@ -33,7 +33,7 @@
   ],
   "packageRules": [
     {
-      "description": "govulndb: the vulnerability database snapshot behind the VEX. Daily, because a VEX is only as current as its database; automerged, because a bump changes no package and no image digest, only the *-vex documents, which the zot-vex check verifies. Same window as lockFileMaintenance, since the service runs once a night.",
+      "description": "govulndb: the vulnerability database snapshot behind the VEX, committed daily at 01:17 by stack4ops/govulndb. Daily, because the SGCI admission service rejects a VEX older than three days and the VEX is dated by the snapshot. Automerged, because a bump changes no package and no image digest, only the *-vex documents, which the zot-vex check verifies. 02:17 run only, like everything here.",
       "matchManagers": [
         "nix"
       ],
@@ -47,6 +47,16 @@
         "before 4am"
       ],
       "automerge": true
+    },
+    {
+      "description": "nixpkgs: no per-input digest updates. nixos-unstable moves several times a day, and the nix manager would propose it every night; nixpkgs moves weekly through lockFileMaintenance instead.",
+      "matchManagers": [
+        "nix"
+      ],
+      "matchDepNames": [
+        "nixpkgs"
+      ],
+      "enabled": false
     },
     {
       "description": "Annotated versions: patch and minor automerge after a short soak, major stays manual",
@@ -74,16 +84,6 @@
         ],
         "executionMode": "update"
       }
-    },
-    {
-      "description": "No release branch switch for nixpkgs (e.g. nixos-26.05 -> nixos-26.11). It is done by hand, together with the host that tracks the release. Renovate also fails to rewrite the ref in flake.nix ('Value is not updated'), so leaving it on only produces a failing branch every night. lockFileMaintenance is not affected: it runs nix flake update and does not touch flake.nix.",
-      "matchManagers": [
-        "nix"
-      ],
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "enabled": false
     }
   ]
 }
