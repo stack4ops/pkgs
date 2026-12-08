@@ -103,7 +103,10 @@ runCommand "${name}-vex-${package.version}"
     ];
 
     passthru = {
-      inherit binary govulndb;
+      # govulncheck too, so the flake can expose it as a job of its own:
+      # it is built here with a matching Go, so no public cache has it,
+      # and as a mere build input it would never reach ours.
+      inherit binary govulndb govulncheck;
       document = "vex/${name}.openvex.json";
       cyclonedx = "vex/${name}.cdx.json";
     };

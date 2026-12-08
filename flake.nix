@@ -198,6 +198,15 @@
           # files and so can reach other code.
           zot-vex-aarch64 = pkgs.pkgsCross.aarch64-multiplatform.zot-vex;
 
+          # The govulncheck both of the above run, as a job of its own so it
+          # lands in the binary cache -- the same reason as
+          # zot-aarch64-toolchain. It is built with the Go zot is built with
+          # (pkgs/go-vex.nix), so no public cache has it, and argunix pushes
+          # job outputs only: as a mere build input it would be rebuilt after
+          # every garbage collection. Native in both cases, so the aarch64
+          # analysis uses this same derivation.
+          zot-vex-govulncheck = pkgs.zot-vex.govulncheck;
+
           # No `govulndb` here: it is the input's source tree, not a
           # derivation, and `packages` may only hold derivations.
         };
