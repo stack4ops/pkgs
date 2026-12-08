@@ -69,7 +69,13 @@ runCommand "${vex.name}-check"
     cdx=${vex}/${vex.cyclonedx}
     jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.6"' "$cdx" >/dev/null \
       || fail "not a CycloneDX 1.6 document"
-    jq -e 'has("serialNumber") | not' "$cdx" >/dev/null || fail "serialNumber makes it non-reproducible"
+    # The serial is derived from the rest of the document, so it moves
+    # exactly when the statements do.
+    h=$(jq -S 'del(.serialNumber)' "$cdx" | sha256sum | cut -c1-32)
+    variant=$(printf '%x' $(( (0x''${h:16:1} & 0x3) | 0x8 )))
+    serial="urn:uuid:''${h:0:8}-''${h:8:4}-8''${h:13:3}-$variant''${h:17:3}-''${h:20:12}"
+    [ "$(jq -r .serialNumber "$cdx")" = "$serial" ] \
+      || fail "serialNumber $(jq -r .serialNumber "$cdx") is not derived from the content ($serial)"
     [ "$(jq -r .metadata.timestamp "$cdx")" = "$want" ] || fail "CycloneDX timestamp is not the snapshot's"
     jq -e --arg p "pkg:golang/$mod@v" '.metadata.component.purl | startswith($p)' "$cdx" >/dev/null \
       || fail "CycloneDX product is not $mod"

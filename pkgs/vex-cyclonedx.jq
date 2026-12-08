@@ -21,8 +21,8 @@
 # because a consumer acts on it.
 #
 # REFERENCES: `affects[].ref` must name something. A standalone VEX has no BOM
-# to point into -- the SBOM carries no serialNumber, deliberately, so a
-# BOM-Link to it cannot be formed -- so the affected components are listed in
+# to point into -- the SBOM is shipped without a serialNumber, so a BOM-Link
+# to it cannot be formed -- so the affected components are listed in
 # this document, with their purl as bom-ref. Every ref then resolves inside the
 # document, and a consumer matches it to its SBOM by purl, written the same way
 # as there.
@@ -32,8 +32,9 @@
 # each with its own source, so a consumer that knows the finding by its CVE
 # still finds the statement.
 #
-# Deterministic: every array is sorted, the timestamp is the OpenVEX one (the
-# database snapshot's), and there is no serialNumber.
+# Deterministic: every array is sorted and the timestamp is the OpenVEX one
+# (the database snapshot's). The serialNumber is added afterwards by
+# go-vex.nix, derived from the content this produces.
 
 def cdx_state:
   {

@@ -283,7 +283,9 @@ database's (`GO-2025-3487`); CVE and GHSA aliases are `references`, so a
 finding known by its CVE still finds its statement. The affected modules are
 listed as components with their purl as `bom-ref`, so every `affects[].ref`
 resolves inside the document and matches the SBOM component of the same purl.
-No `serialNumber`, for the same reason as the SBOM: same input, same bytes.
+The `serialNumber` is a UUIDv8 over the sha256 of the rest of the document:
+same statements, same serial and same bytes; a database bump that changes a
+statement changes the serial, which is how argunix knows to attest again.
 
 `pkgs/go-vex.nix` is generic: `callPackage ./pkgs/go-vex.nix { package = <a Go
 package>; }` gives the same for any package built with `buildGoModule`.

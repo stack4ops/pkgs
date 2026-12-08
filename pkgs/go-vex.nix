@@ -159,5 +159,17 @@ runCommand "${name}-vex-${package.version}"
       --arg tool ${lib.escapeShellArg govulncheck.version} \
       --arg author ${lib.escapeShellArg author} \
       -f ${./vex-cyclonedx.jq} "$out/vex/${name}.openvex.json" \
+      > "$TMPDIR/cdx.json"
+
+    # A content-derived serialNumber: a UUIDv8 (RFC 9562, "custom") over the
+    # sha256 of the document without it. Same statements, same serial;
+    # different statements, different serial -- the same idea as the OpenVEX
+    # @id. argunix tells an attested document from a new one by its serial,
+    # and without one falls back to "any attestation will do", which would
+    # never re-attest after a database bump.
+    h=$(sha256sum "$TMPDIR/cdx.json" | cut -c1-32)
+    variant=$(printf '%x' $(( (0x''${h:16:1} & 0x3) | 0x8 )))
+    serial="urn:uuid:''${h:0:8}-''${h:8:4}-8''${h:13:3}-$variant''${h:17:3}-''${h:20:12}"
+    jq -S --arg serial "$serial" '. + {serialNumber: $serial}' "$TMPDIR/cdx.json" \
       > "$out/vex/${name}.cdx.json"
   ''
